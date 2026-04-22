@@ -25,14 +25,14 @@ function TypingIndicator() {
 }
 
 export function ChatPanel({ isOpen, onClose }) {
-  const { messages, isLoading, sendMessage } = useChatAPI();
+  const { messages, loading, sendMessage } = useChatAPI();
   const [input, setInput] = useState("");
   const messagesEndRef = useRef(null);
   const inputRef = useRef(null);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages, isLoading]);
+  }, [messages, loading]);
 
   useEffect(() => {
     if (isOpen) inputRef.current?.focus();
@@ -40,7 +40,7 @@ export function ChatPanel({ isOpen, onClose }) {
 
   const handleSend = () => {
     const text = input.trim();
-    if (!text || isLoading) return;
+    if (!text || loading) return;
     sendMessage(text);
     setInput("");
   };
@@ -126,9 +126,9 @@ export function ChatPanel({ isOpen, onClose }) {
                 </div>
               )}
 
-              {messages.map((msg) => (
+              {messages.map((msg, i) => (
                 <div
-                  key={msg.id}
+                  key={msg.id || i}
                   className={cn(
                     "max-w-[85%] rounded-2xl px-4 py-3 text-sm leading-relaxed",
                     msg.role === "user"
@@ -136,11 +136,11 @@ export function ChatPanel({ isOpen, onClose }) {
                       : "mr-auto bg-bg-elevated text-text-muted rounded-bl-md border border-border"
                   )}
                 >
-                  {msg.content}
+                  {msg.text}
                 </div>
               ))}
 
-              {isLoading && (
+              {loading && (
                 <div className="mr-auto bg-bg-elevated rounded-2xl rounded-bl-md border border-border">
                   <TypingIndicator />
                 </div>
@@ -163,7 +163,7 @@ export function ChatPanel({ isOpen, onClose }) {
                 />
                 <button
                   onClick={handleSend}
-                  disabled={!input.trim() || isLoading}
+                  disabled={!input.trim() || loading}
                   className="p-3 rounded-xl bg-gradient-gold text-bg hover:shadow-lg hover:shadow-gold/30 disabled:opacity-40 transition-all cursor-pointer"
                   aria-label="Send message"
                 >

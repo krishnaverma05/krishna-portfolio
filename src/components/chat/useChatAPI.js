@@ -1,61 +1,50 @@
 import { useState, useCallback } from "react";
 
-const HF_API_URL = "https://verma-krishna-career-conversations.hf.space/api/predict";
+const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
 
-/**
- * Hook for communicating with the HuggingFace Space chatbot API.
- * Manages conversation history and loading state.
- */
 export function useChatAPI() {
   const [messages, setMessages] = useState([]);
-  const [isLoading, setIsLoading] = useState(false);
+  const [history, setHistory] = useState([]);  // Gradio format: [[user, bot], ...]
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(null);
 
-  const sendMessage = useCallback(async (text) => {
-    const userMsg = { role: "user", content: text, id: Date.now() };
-    setMessages((prev) => [...prev, userMsg]);
-    setIsLoading(true);
+  const sendMessage = useCallback(async (userText) => {
+    if (!userText.trim() || loading) return;
+
+    // Optimistically add user message to UI
+    setMessages((prev) => [...prev, { role: "user", text: userText }]);
+    setLoading(true);
+    setError(null);
 
     try {
-      // Build history as array of [user, assistant] pairs for Gradio API
-      const history = [];
-      const allMsgs = [...messages, userMsg];
-      for (let i = 0; i < allMsgs.length; i++) {
-        if (allMsgs[i].role === "user") {
-          const nextAssistant = allMsgs[i + 1];
-          history.push([
-            allMsgs[i].content,
-            nextAssistant?.role === "assistant" ? nextAssistant.content : "",
-          ]);
-        }
-      }
-
-      const response = await fetch(HF_API_URL, {
+      const res = await fetch(`${API_URL}/api/chat`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ data: [text, history] }),
+        body: JSON.stringify({ message: userText, history }),
       });
 
-      if (!response.ok) throw new Error("API request failed");
+      if (!res.ok) throw new Error(`Server error: ${res.status}`);
 
-      const data = await response.json();
-      const reply = data?.data?.[0] || "Sorry, I couldn't process that. Please try again.";
+      const data = await res.json();
+      const reply = data.reply || "I didn't get a response. Try again.";
 
-      const assistantMsg = { role: "assistant", content: reply, id: Date.now() + 1 };
-      setMessages((prev) => [...prev, assistantMsg]);
+      // Add bot reply to UI
+      setMessages((prev) => [...prev, { role: "ai", text: reply }]);
+      // Update Gradio-format history for context
+      setHistory((prev) => [...prev, [userText, reply]]);
     } catch (err) {
-      console.error("Chat API error:", err);
-      const errorMsg = {
-        role: "assistant",
-        content: "I'm having trouble connecting right now. Please try again in a moment.",
-        id: Date.now() + 1,
-      };
-      setMessages((prev) => [...prev, errorMsg]);
+      setError("Connection issue. Make sure the backend is running.");
+      setMessages((prev) => [
+        ...prev,
+        {
+          role: "ai",
+          text: "I'm having trouble connecting right now. You can also chat with me directly on HuggingFace ↗",
+        },
+      ]);
     } finally {
-      setIsLoading(false);
+      setLoading(false);
     }
-  }, [messages]);
+  }, [history, loading]);
 
-  const clearMessages = useCallback(() => setMessages([]), []);
-
-  return { messages, isLoading, sendMessage, clearMessages };
+  return { messages, loading, error, sendMessage };
 }
